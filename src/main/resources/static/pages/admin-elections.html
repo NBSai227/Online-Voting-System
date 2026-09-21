@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Manage Elections – VoteSecure</title>
+  <link rel="stylesheet" href="../css/style.css"/>
+</head>
+<body>
+<nav class="navbar" id="navbar"></nav>
+<div class="page-wrapper">
+  <aside class="sidebar">
+    <div class="sidebar-section-title">Main</div>
+    <ul class="sidebar-nav">
+      <li><a href="admin-dashboard.html"><span class="nav-icon">📊</span>Dashboard</a></li>
+      <li><a href="admin-elections.html" class="active"><span class="nav-icon">🗳️</span>Elections</a></li>
+      <li><a href="admin-candidates.html"><span class="nav-icon">👤</span>Candidates</a></li>
+      <li><a href="admin-voters.html"><span class="nav-icon">👥</span>Voters</a></li>
+    </ul>
+    <div class="sidebar-section-title">Reports</div>
+    <ul class="sidebar-nav">
+      <li><a href="results.html"><span class="nav-icon">📈</span>Results</a></li>
+    </ul>
+  </aside>
+
+  <main class="main-content">
+    <div class="page-header" style="display:flex;justify-content:space-between;align-items:flex-start;">
+      <div><h1>Elections</h1><p>Create and manage voting elections</p></div>
+      <button class="btn btn-primary" onclick="openModal('electionModal')">+ New Election</button>
+    </div>
+
+    <div class="card">
+      <div id="electionsTable"><div class="loader"><div class="spinner"></div></div></div>
+    </div>
+  </main>
+</div>
+
+<!-- Create/Edit Modal -->
+<div class="modal-overlay" id="electionModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 id="modalTitle">Create Election</h3>
+      <button class="modal-close" onclick="closeModal('electionModal')">✕</button>
+    </div>
+    <input type="hidden" id="editElectionId"/>
+    <div class="form-group">
+      <label class="form-label">Election Title *</label>
+      <input type="text" id="elTitle" class="form-control" placeholder="e.g. Board of Directors Election 2025"/>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Description</label>
+      <textarea id="elDesc" class="form-control" placeholder="Brief description of this election..."></textarea>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">Start Date & Time *</label>
+        <input type="datetime-local" id="elStart" class="form-control"/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">End Date & Time *</label>
+        <input type="datetime-local" id="elEnd" class="form-control"/>
+      </div>
+    </div>
+    <div id="elAlert"></div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('electionModal')">Cancel</button>
+      <button class="btn btn-primary" id="elSaveBtn" onclick="saveElection()">Create Election</button>
+    </div>
+  </div>
+</div>
+
+<!-- Confirm Delete Modal -->
+<div class="modal-overlay" id="deleteModal">
+  <div class="modal" style="max-width:380px;text-align:center;">
+    <div style="font-size:44px;margin-bottom:12px;">🗑️</div>
+    <h3>Delete Election?</h3>
+    <p style="color:var(--ink-light);font-size:14px;margin:10px 0 24px;">This will permanently delete the election and all associated candidates and votes. This action cannot be undone.</p>
+    <input type="hidden" id="deleteElectionId"/>
+    <div class="modal-footer" style="justify-content:center;">
+      <button class="btn btn-secondary" onclick="closeModal('deleteModal')">Cancel</button>
+      <button class="btn btn-danger" onclick="confirmDelete()">Yes, Delete</button>
+    </div>
+  </div>
+</div>
+
+<script src="../js/app.js"></script>
+<script>
+  if (!Auth.requireLogin('../index.html')) void 0;
+  if (!Auth.requireAdmin()) void 0;
+  renderNavbar();
+
+  async function loadElections() {
+    const res = await apiCall('/elections');
+    const el = document.getElementById('electionsTable');
+    if (!res || !res.ok) { el.innerHTML = `<div class="alert alert-error">Failed to load elections.</div>`; return; }
+    const { elections } = res.data;
+
+    if (!elections.length) {
+      el.innerHTML = `<div class="empty-state"><div class="empty-icon">🗳️</div><h3>No elections yet</h3><p>Create your first election to get started.</p></div>`;
+      return;
+    }
+
+    el.innerHTML = `
+      <div class="table-container">
+        <table>
+          <thead><tr><th>Title</th><th>Status</th><th>Start</th><th>End</th><th>Candidates</th><th>Votes</th><th>Actions</th></tr></thead>
+          <tbody>
+            ${elections.map(e => `
+              <tr>
+                <td><strong>${e.title}</strong>${e.description ? `<br/><span style="font-size:12px;color:var(--ink-light)">${e.description.slice(0,60)}${e.description.length>60?'…':''}</span>` : ''}</td>
+                <td>${statusBadge(e.status)}</td>
+                <td style="font-size:13px;color:var(--ink-light)">${formatDate(e.start_time)}</td>
+                <td style="font-size:13px;color:var(--ink-light)">${formatDate(e.end_time)}</td>
+                <td>${e.candidate_count}</td>
+                <td>${e.vote_count}</td>
+                <td>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <button class="btn btn-secondary btn-sm" onclick="editElection(${JSON.stringify(e).replace(/"/g,'&quot;')})">Edit</button>
+                    <a href="results.html?election_id=${e.id}" class="btn btn-outline btn-sm">Results</a>
+                    <button class="btn btn-danger btn-sm" onclick="promptDelete(${e.id})">Delete</button>
+                  </div>
+                </td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
+  function editElection(e) {
+    document.getElementById('modalTitle').textContent = 'Edit Election';
+    document.getElementById('elSaveBtn').textContent = 'Update Election';
+    document.getElementById('editElectionId').value = e.id;
+    document.getElementById('elTitle').value = e.title;
+    document.getElementById('elDesc').value = e.description || '';
+    document.getElementById('elStart').value = formatDateInput(e.start_time);
+    document.getElementById('elEnd').value = formatDateInput(e.end_time);
+    openModal('electionModal');
+  }
+
+  function promptDelete(id) {
+    document.getElementById('deleteElectionId').value = id;
+    openModal('deleteModal');
+  }
+
+  async function confirmDelete() {
+    const id = document.getElementById('deleteElectionId').value;
+    const res = await apiCall(`/elections/${id}`, { method: 'DELETE' });
+    if (res && res.ok) { showToast('Election deleted.', 'success'); closeModal('deleteModal'); loadElections(); }
+    else showToast(res?.data?.message || 'Delete failed.', 'error');
+  }
+
+  async function saveElection() {
+    const id = document.getElementById('editElectionId').value;
+    const title = document.getElementById('elTitle').value.trim();
+    const description = document.getElementById('elDesc').value.trim();
+    const start_time = document.getElementById('elStart').value;
+    const end_time = document.getElementById('elEnd').value;
+    const alertBox = document.getElementById('elAlert');
+
+    if (!title || !start_time || !end_time) {
+      alertBox.innerHTML = `<div class="alert alert-error">Please fill all required fields.</div>`; return;
+    }
+    if (new Date(start_time) >= new Date(end_time)) {
+      alertBox.innerHTML = `<div class="alert alert-error">End time must be after start time.</div>`; return;
+    }
+
+    const btn = document.getElementById('elSaveBtn');
+    btn.disabled = true; btn.textContent = 'Saving…';
+
+    const method = id ? 'PUT' : 'POST';
+    const endpoint = id ? `/elections/${id}` : '/elections';
+    const res = await apiCall(endpoint, { method, body: { title, description, start_time, end_time } });
+
+    btn.disabled = false;
+    if (res && res.ok) {
+      showToast(id ? 'Election updated!' : 'Election created!', 'success');
+      closeModal('electionModal');
+      resetModal();
+      loadElections();
+    } else {
+      alertBox.innerHTML = `<div class="alert alert-error">${res?.data?.message || 'Save failed.'}</div>`;
+    }
+    btn.textContent = id ? 'Update Election' : 'Create Election';
+  }
+
+  function resetModal() {
+    document.getElementById('modalTitle').textContent = 'Create Election';
+    document.getElementById('elSaveBtn').textContent = 'Create Election';
+    document.getElementById('editElectionId').value = '';
+    document.getElementById('elTitle').value = '';
+    document.getElementById('elDesc').value = '';
+    document.getElementById('elStart').value = '';
+    document.getElementById('elEnd').value = '';
+    document.getElementById('elAlert').innerHTML = '';
+  }
+
+  document.getElementById('electionModal').addEventListener('click', e => {
+    if (e.target === document.getElementById('electionModal')) { closeModal('electionModal'); resetModal(); }
+  });
+
+  loadElections();
+</script>
+</body>
+</html>

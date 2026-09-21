@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Cast Vote – VoteSecure</title>
+  <link rel="stylesheet" href="../css/style.css"/>
+  <style>
+    .election-selector {
+      background: #fff; border: 1px solid var(--border);
+      border-radius: var(--radius-lg); padding: 20px;
+      margin-bottom: 24px; box-shadow: var(--shadow-sm);
+    }
+    .vote-step { display: none; }
+    .vote-step.active { display: block; }
+    .vote-submit-bar {
+      background: #fff; border: 1px solid var(--border);
+      border-radius: var(--radius-lg); padding: 20px;
+      margin-top: 24px; display: flex;
+      align-items: center; justify-content: space-between;
+      box-shadow: var(--shadow-sm); gap: 16px;
+    }
+    .selected-info { font-size: 15px; font-weight: 500; color: var(--ink); }
+    .selected-info span { color: var(--accent); }
+
+    /* ── Face verification modal styles ── */
+    .face-verify-box {
+      text-align: center; padding: 8px 0;
+    }
+    .face-verify-box video {
+      width: 100%; max-height: 220px; border-radius: var(--radius-lg);
+      object-fit: cover; background: #111; margin-bottom: 12px;
+    }
+    .face-verify-box canvas { display: none; }
+    .verify-steps {
+      display: flex; gap: 8px; justify-content: center;
+      margin-bottom: 16px; flex-wrap: wrap;
+    }
+    .verify-step-badge {
+      font-size: 12px; padding: 4px 12px; border-radius: 999px;
+      font-weight: 600; background: var(--paper-2); color: var(--ink-light);
+    }
+    .verify-step-badge.active { background: var(--accent-light); color: var(--accent); }
+    .verify-step-badge.done   { background: var(--success-light); color: var(--success); }
+    #faceResult {
+      padding: 10px 14px; border-radius: var(--radius);
+      font-size: 14px; font-weight: 500; margin-top: 10px;
+    }
+    .face-match    { background: var(--success-light); color: var(--success); }
+    .face-no-match { background: var(--danger-light);  color: var(--danger); }
+    .face-pending  { background: var(--accent-light);  color: var(--accent); }
+  </style>
+</head>
+<body>
+<nav class="navbar" id="navbar"></nav>
+<div class="page-wrapper">
+  <aside class="sidebar">
+    <div class="sidebar-section-title">Voter Panel</div>
+    <ul class="sidebar-nav">
+      <li><a href="voter-dashboard.html"><span class="nav-icon">🏠</span>My Dashboard</a></li>
+      <li><a href="vote.html" class="active"><span class="nav-icon">🗳️</span>Cast Vote</a></li>
+      <li><a href="results.html"><span class="nav-icon">📊</span>View Results</a></li>
+    </ul>
+  </aside>
+
+  <main class="main-content">
+    <div class="page-header">
+      <h1>Cast Your Vote</h1>
+      <p>Select an election, verify your identity, then submit your vote</p>
+    </div>
+
+    <!-- Step 1: Choose Election & Candidate -->
+    <div class="vote-step active" id="step1">
+      <div class="election-selector">
+        <div class="form-group" style="margin:0;">
+          <label class="form-label" style="font-size:15px;margin-bottom:10px;">Select an Active Election</label>
+          <select id="electionSelect" class="form-control" style="font-size:15px;" onchange="loadElectionCandidates()">
+            <option value="">— Choose an election —</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="alreadyVoted" class="hidden">
+        <div class="card" style="text-align:center;padding:40px;">
+          <div style="font-size:48px;margin-bottom:12px;">✅</div>
+          <h2>You've Already Voted</h2>
+          <p style="color:var(--ink-light);margin:8px 0 20px;" id="alreadyVotedMsg"></p>
+          <a href="results.html" class="btn btn-outline">View Results →</a>
+        </div>
+      </div>
+
+      <div id="candidatesSection" class="hidden">
+        <div class="card" style="margin-bottom:0;">
+          <div class="card-header">
+            <div>
+              <h2 id="electionHeading">Choose a Candidate</h2>
+              <p id="electionTiming" style="font-size:13px;color:var(--ink-light);margin-top:4px;"></p>
+            </div>
+          </div>
+          <div id="candidatesList" class="candidates-list"></div>
+        </div>
+
+        <div class="vote-submit-bar" id="submitBar" style="display:none;">
+          <div class="selected-info">You selected: <span id="selectedName">—</span></div>
+          <div style="display:flex;gap:10px;">
+            <button class="btn btn-secondary" onclick="clearSelection()">Clear</button>
+            <button class="btn btn-success btn-lg" onclick="openFaceVerifyModal()">🔍 Verify Face & Vote</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="noElections" class="hidden">
+        <div class="empty-state card" style="padding:60px 20px;">
+          <div class="empty-icon">🗳️</div>
+          <h3>No Active Elections</h3>
+          <p>There are no elections open for voting right now.</p>
+          <a href="voter-dashboard.html" class="btn btn-outline" style="margin-top:16px;">← Back to Dashboard</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 2: Success confirmation -->
+    <div class="vote-step" id="step2">
+      <div class="card">
+        <div class="vote-confirmation" id="confirmationBox"></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- ── Face Verification Modal ─────────────────────────────────────────── -->
+<div class="modal-overlay" id="faceVerifyModal">
+  <div class="modal" style="max-width:480px;">
+    <div class="modal-header">
+      <h3>🔍 Face Verification</h3>
+      <button class="modal-close" onclick="closeFaceModal()">✕</button>
+    </div>
+
+    <div class="verify-steps">
+      <span class="verify-step-badge active" id="vstep1">1. Camera</span>
+      <span class="verify-step-badge" id="vstep2">2. Capture</span>
+      <span class="verify-step-badge" id="vstep3">3. Verify</span>
+    </div>
+
+    <div class="face-verify-box">
+      <video id="faceVideo" autoplay playsinline></video>
+      <canvas id="faceCanvas"></canvas>
+
+      <p style="font-size:13px;color:var(--ink-light);margin-bottom:12px;">
+        Look directly at the camera. We'll match your face against your registration photo.
+      </p>
+
+      <div id="faceResult" class="face-pending" style="display:none;"></div>
+    </div>
+
+    <div class="modal-footer" style="justify-content:center;gap:10px;flex-wrap:wrap;">
+      <button class="btn btn-secondary btn-sm" id="startCamBtn" onclick="startFaceCamera()">📷 Start Camera</button>
+      <button class="btn btn-primary btn-sm" id="captureFaceBtn" onclick="captureFaceAndVerify()" style="display:none;">✅ Capture & Verify</button>
+      <button class="btn btn-outline btn-sm" id="retryFaceBtn" onclick="retryFaceVerify()" style="display:none;">🔄 Try Again</button>
+      <button class="btn btn-success" id="proceedVoteBtn" onclick="submitVoteAfterVerify()" style="display:none;">🗳️ Submit My Vote</button>
+    </div>
+
+    <div class="alert alert-warning" style="margin-top:16px;font-size:13px;">
+      ⚠️ Face verification is required to cast your vote. This protects against fraud.
+    </div>
+  </div>
+</div>
+
+<!-- ── Confirm Vote Modal ──────────────────────────────────────────────── -->
+<div class="modal-overlay" id="confirmVoteModal">
+  <div class="modal" style="max-width:420px;">
+    <div class="modal-header">
+      <h3>Confirm Your Vote</h3>
+      <button class="modal-close" onclick="closeModal('confirmVoteModal')">✕</button>
+    </div>
+    <div style="background:var(--paper);border-radius:var(--radius);padding:16px;margin:4px 0 16px;">
+      <div style="font-size:13px;color:var(--ink-light);margin-bottom:8px;">You are voting for:</div>
+      <div style="font-size:20px;font-weight:700;font-family:'Syne',sans-serif;" id="confirmCandName">—</div>
+      <div style="font-size:13px;color:var(--ink-light);margin-top:4px;" id="confirmCandParty"></div>
+      <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);font-size:13px;color:var(--ink-light);">
+        Election: <strong id="confirmElectionName" style="color:var(--ink);">—</strong>
+      </div>
+    </div>
+    <div class="alert alert-success" style="font-size:13px;">✅ Face verified successfully!</div>
+    <div class="alert alert-warning">⚠️ This action is <strong>irreversible</strong>. You can only vote once per election.</div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('confirmVoteModal')">Go Back</button>
+      <button class="btn btn-success" id="finalVoteBtn" onclick="submitVote()">✅ Confirm & Submit</button>
+    </div>
+  </div>
+</div>
+
+<script src="../js/app.js"></script>
+<script>
+  if (!Auth.requireLogin('../index.html')) void 0;
+  renderNavbar();
+
+  let selectedCandidateId   = null;
+  let selectedCandidateName = '';
+  let selectedCandidateParty = '';
+  let currentElectionId     = null;
+  let currentElectionTitle  = '';
+  let faceStream            = null;
+  let faceVerified          = false;
+
+  // ── Load Elections ────────────────────────────────────────────────────────
+  async function loadActiveElections() {
+    const res = await apiCall('/elections');
+    if (!res || !res.ok) return;
+    const active = res.data.elections.filter(e => e.status === 'active');
+    const sel = document.getElementById('electionSelect');
+    if (!active.length) {
+      document.getElementById('noElections').classList.remove('hidden'); return;
+    }
+    active.forEach(e => {
+      sel.innerHTML += `<option value="${e.id}" data-title="${e.title}" data-end="${e.endTime}">${e.title}</option>`;
+    });
+    const params = new URLSearchParams(window.location.search);
+    const preId  = params.get('election_id');
+    if (preId) { sel.value = preId; loadElectionCandidates(); }
+  }
+
+  async function loadElectionCandidates() {
+    const sel = document.getElementById('electionSelect');
+    const id  = sel.value;
+    document.getElementById('alreadyVoted').classList.add('hidden');
+    document.getElementById('candidatesSection').classList.add('hidden');
+    clearSelection();
+    if (!id) return;
+
+    currentElectionId    = id;
+    const opt            = sel.options[sel.selectedIndex];
+    currentElectionTitle = opt.dataset.title;
+
+    const vs = await apiCall(`/votes/status?election_id=${id}`);
+    if (vs && vs.ok && vs.data.has_voted) {
+      const vi = vs.data.vote_info;
+      document.getElementById('alreadyVotedMsg').textContent =
+        `You already cast your vote for ${vi.candidate_name} (${vi.party || 'Independent'}) in this election.`;
+      document.getElementById('alreadyVoted').classList.remove('hidden');
+      return;
+    }
+
+    const res = await apiCall(`/candidates?election_id=${id}`);
+    if (!res || !res.ok) return;
+    const { candidates } = res.data;
+
+    document.getElementById('electionHeading').textContent = currentElectionTitle;
+    const end = opt.dataset.end;
+    document.getElementById('electionTiming').textContent = end ? `Voting closes: ${formatDate(end)}` : '';
+
+    const list = document.getElementById('candidatesList');
+    if (!candidates.length) {
+      list.innerHTML = `<div class="empty-state"><div class="empty-icon">👤</div><h3>No candidates yet</h3></div>`;
+    } else {
+      list.innerHTML = candidates.map(c => `
+        <div class="candidate-card" id="card-${c.id}"
+             onclick="selectCandidate(${c.id},'${c.name.replace(/'/g,"\\'")}','${(c.party||'').replace(/'/g,"\\'")}')">
+          <div class="check">✓</div>
+          <div class="candidate-avatar">${initials(c.name)}</div>
+          <div class="candidate-name">${c.name}</div>
+          <div class="candidate-party">${c.party || 'Independent'}</div>
+          ${c.bio ? `<div class="candidate-bio">${c.bio}</div>` : ''}
+        </div>`).join('');
+    }
+    document.getElementById('candidatesSection').classList.remove('hidden');
+  }
+
+  function selectCandidate(id, name, party) {
+    document.querySelectorAll('.candidate-card').forEach(c => c.classList.remove('selected'));
+    document.getElementById('card-' + id).classList.add('selected');
+    selectedCandidateId    = id;
+    selectedCandidateName  = name;
+    selectedCandidateParty = party;
+    document.getElementById('selectedName').textContent = name;
+    document.getElementById('submitBar').style.display = 'flex';
+  }
+
+  function clearSelection() {
+    document.querySelectorAll('.candidate-card').forEach(c => c.classList.remove('selected'));
+    selectedCandidateId = null;
+    document.getElementById('submitBar').style.display = 'none';
+  }
+
+  // ── Face Verification Flow ────────────────────────────────────────────────
+  function openFaceVerifyModal() {
+    if (!selectedCandidateId) return;
+    faceVerified = false;
+    resetFaceModal();
+    openModal('faceVerifyModal');
+  }
+
+  function closeFaceModal() {
+    stopFaceCamera();
+    closeModal('faceVerifyModal');
+  }
+
+  function resetFaceModal() {
+    document.getElementById('faceVideo').style.display  = 'block';
+    document.getElementById('faceCanvas').style.display = 'none';
+    document.getElementById('faceResult').style.display = 'none';
+    document.getElementById('startCamBtn').style.display    = 'inline-flex';
+    document.getElementById('captureFaceBtn').style.display = 'none';
+    document.getElementById('retryFaceBtn').style.display   = 'none';
+    document.getElementById('proceedVoteBtn').style.display = 'none';
+    ['vstep1','vstep2','vstep3'].forEach(id => {
+      document.getElementById(id).className = 'verify-step-badge';
+    });
+    document.getElementById('vstep1').classList.add('active');
+  }
+
+  async function startFaceCamera() {
+    try {
+      faceStream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+      document.getElementById('faceVideo').srcObject = faceStream;
+      document.getElementById('startCamBtn').style.display    = 'none';
+      document.getElementById('captureFaceBtn').style.display = 'inline-flex';
+      document.getElementById('vstep1').className = 'verify-step-badge done';
+      document.getElementById('vstep2').className = 'verify-step-badge active';
+    } catch (e) {
+      showToast('Camera access denied. Cannot verify face.', 'error');
+    }
+  }
+
+  function stopFaceCamera() {
+    if (faceStream) { faceStream.getTracks().forEach(t => t.stop()); faceStream = null; }
+  }
+
+  async function captureFaceAndVerify() {
+    const video  = document.getElementById('faceVideo');
+    const canvas = document.getElementById('faceCanvas');
+    canvas.width  = video.videoWidth  || 640;
+    canvas.height = video.videoHeight || 480;
+    canvas.getContext('2d').drawImage(video, 0, 0);
+
+    stopFaceCamera();
+    video.style.display  = 'none';
+    canvas.style.display = 'block';
+    document.getElementById('captureFaceBtn').style.display = 'none';
+    document.getElementById('vstep2').className = 'verify-step-badge done';
+    document.getElementById('vstep3').className = 'verify-step-badge active';
+
+    const res = document.getElementById('faceResult');
+    res.style.display = 'block';
+    res.className     = 'face-pending';
+    res.textContent   = '⏳ Verifying your face… please wait';
+
+    // Convert canvas to blob and send
+    canvas.toBlob(async blob => {
+      try {
+        const formData = new FormData();
+        formData.append('live_photo', blob, 'live.jpg');
+        const token = Auth.getToken();
+        const response = await fetch(`${API_BASE}/face/verify`, {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${token}` },
+          body: formData
+        });
+        const data = await response.json();
+
+        document.getElementById('vstep3').className = 'verify-step-badge done';
+
+        if (data.match) {
+          faceVerified = true;
+          res.className   = 'face-match';
+          res.textContent = `✅ Face verified! Confidence: ${data.confidence?.toFixed(1) ?? '—'}%`;
+          document.getElementById('proceedVoteBtn').style.display = 'inline-flex';
+        } else {
+          faceVerified = false;
+          res.className   = 'face-no-match';
+          res.textContent = `❌ ${data.message || 'Face did not match. Please try again.'}`;
+          document.getElementById('retryFaceBtn').style.display = 'inline-flex';
+        }
+      } catch (e) {
+        res.className   = 'face-no-match';
+        res.textContent = '❌ Verification failed. Is the face recognition service running?';
+        document.getElementById('retryFaceBtn').style.display = 'inline-flex';
+      }
+    }, 'image/jpeg', 0.9);
+  }
+
+  function retryFaceVerify() {
+    resetFaceModal();
+    startFaceCamera();
+  }
+
+  function submitVoteAfterVerify() {
+    if (!faceVerified) return;
+    closeFaceModal();
+    // Show confirm modal
+    document.getElementById('confirmCandName').textContent     = selectedCandidateName;
+    document.getElementById('confirmCandParty').textContent    = selectedCandidateParty || 'Independent';
+    document.getElementById('confirmElectionName').textContent = currentElectionTitle;
+    openModal('confirmVoteModal');
+  }
+
+  // ── Submit Vote ───────────────────────────────────────────────────────────
+  async function submitVote() {
+    const btn = document.getElementById('finalVoteBtn');
+    btn.disabled = true; btn.textContent = 'Submitting…';
+
+    const res = await apiCall('/votes', {
+      method: 'POST',
+      body: { candidate_id: selectedCandidateId, election_id: currentElectionId }
+    });
+
+    btn.disabled = false; btn.textContent = '✅ Confirm & Submit';
+
+    if (res && res.ok) {
+      closeModal('confirmVoteModal');
+      const conf = res.data.confirmation;
+      document.getElementById('step1').classList.remove('active');
+      document.getElementById('step2').classList.add('active');
+      document.getElementById('confirmationBox').innerHTML = `
+        <div class="confirmation-icon">✅</div>
+        <h2>Vote Cast Successfully!</h2>
+        <p>Your vote has been recorded. Thank you for participating!</p>
+        <div class="confirmation-details">
+          <div><span>Election</span><span>${conf.election}</span></div>
+          <div><span>Candidate</span><span>${conf.candidate}</span></div>
+          <div><span>Party</span><span>${conf.party || 'Independent'}</span></div>
+          <div><span>Voted At</span><span>${formatDate(conf.voted_at)}</span></div>
+        </div>
+        <div style="display:flex;justify-content:center;gap:12px;margin-top:8px;">
+          <a href="results.html?election_id=${currentElectionId}" class="btn btn-primary">📊 View Results</a>
+          <a href="voter-dashboard.html" class="btn btn-secondary">← Dashboard</a>
+        </div>`;
+    } else {
+      closeModal('confirmVoteModal');
+      showToast(res?.data?.message || 'Failed to cast vote.', 'error');
+    }
+  }
+
+  loadActiveElections();
+</script>
+</body>
+</html>

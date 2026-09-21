@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Manage Voters – VoteSecure</title>
+  <link rel="stylesheet" href="../css/style.css"/>
+</head>
+<body>
+<nav class="navbar" id="navbar"></nav>
+<div class="page-wrapper">
+  <aside class="sidebar">
+    <div class="sidebar-section-title">Main</div>
+    <ul class="sidebar-nav">
+      <li><a href="admin-dashboard.html"><span class="nav-icon">📊</span>Dashboard</a></li>
+      <li><a href="admin-elections.html"><span class="nav-icon">🗳️</span>Elections</a></li>
+      <li><a href="admin-candidates.html"><span class="nav-icon">👤</span>Candidates</a></li>
+      <li><a href="admin-voters.html" class="active"><span class="nav-icon">👥</span>Voters</a></li>
+    </ul>
+    <div class="sidebar-section-title">Reports</div>
+    <ul class="sidebar-nav">
+      <li><a href="results.html"><span class="nav-icon">📈</span>Results</a></li>
+    </ul>
+  </aside>
+
+  <main class="main-content">
+    <div class="page-header" style="display:flex;justify-content:space-between;align-items:flex-start;">
+      <div><h1>Voters</h1><p>Manage registered users on the platform</p></div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <input type="text" id="searchInput" class="form-control" placeholder="Search by name or email…" style="width:240px;" oninput="filterVoters()"/>
+      </div>
+    </div>
+
+    <div class="card">
+      <div id="votersTable"><div class="loader"><div class="spinner"></div></div></div>
+    </div>
+  </main>
+</div>
+
+<!-- Confirm Delete -->
+<div class="modal-overlay" id="delVoterModal">
+  <div class="modal" style="max-width:380px;text-align:center;">
+    <div style="font-size:44px;margin-bottom:12px;">⚠️</div>
+    <h3>Remove Voter?</h3>
+    <p style="color:var(--ink-light);font-size:14px;margin:10px 0 24px;">This will permanently remove the voter account and all their vote history.</p>
+    <input type="hidden" id="delVoterId"/>
+    <div class="modal-footer" style="justify-content:center;">
+      <button class="btn btn-secondary" onclick="closeModal('delVoterModal')">Cancel</button>
+      <button class="btn btn-danger" onclick="confirmDeleteVoter()">Yes, Remove</button>
+    </div>
+  </div>
+</div>
+
+<script src="../js/app.js"></script>
+<script>
+  if (!Auth.requireLogin('../index.html')) void 0;
+  if (!Auth.requireAdmin()) void 0;
+  renderNavbar();
+
+  let allVoters = [];
+
+  async function loadVoters() {
+    const res = await apiCall('/admin/voters');
+    const el = document.getElementById('votersTable');
+    if (!res || !res.ok) { el.innerHTML = `<div class="alert alert-error">Failed to load voters.</div>`; return; }
+    allVoters = res.data.voters;
+    renderVoters(allVoters);
+  }
+
+  function renderVoters(voters) {
+    const el = document.getElementById('votersTable');
+    if (!voters.length) {
+      el.innerHTML = `<div class="empty-state"><div class="empty-icon">👥</div><h3>No users found</h3></div>`;
+      return;
+    }
+
+    el.innerHTML = `
+      <div class="table-container">
+        <table>
+          <thead><tr><th>User</th><th>Email</th><th>Role</th><th>Votes Cast</th><th>Joined</th><th>Actions</th></tr></thead>
+          <tbody>
+            ${voters.map(v => `
+              <tr>
+                <td>
+                  <div style="display:flex;align-items:center;gap:10px;">
+                    <div style="width:36px;height:36px;background:${v.role==='admin'?'#f3f0ff':'var(--accent-light)'};border-radius:8px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;color:${v.role==='admin'?'#6d28d9':'var(--accent)'};flex-shrink:0">${initials(v.name)}</div>
+                    <strong>${v.name}</strong>
+                  </div>
+                </td>
+                <td style="font-size:13px">${v.email}</td>
+                <td>${v.role === 'admin' ? '<span class="badge badge-admin">Admin</span>' : '<span class="badge badge-voter">Voter</span>'}</td>
+                <td>${v.votes_cast}</td>
+                <td style="font-size:13px;color:var(--ink-light)">${formatDate(v.created_at)}</td>
+                <td>
+                  ${v.role !== 'admin' ? `<button class="btn btn-danger btn-sm" onclick="promptDeleteVoter(${v.id})">Remove</button>` : '<span style="font-size:13px;color:var(--ink-light)">Protected</span>'}
+                </td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
+  function filterVoters() {
+    const q = document.getElementById('searchInput').value.toLowerCase();
+    renderVoters(allVoters.filter(v =>
+      v.name.toLowerCase().includes(q) || v.email.toLowerCase().includes(q)
+    ));
+  }
+
+  function promptDeleteVoter(id) {
+    document.getElementById('delVoterId').value = id;
+    openModal('delVoterModal');
+  }
+
+  async function confirmDeleteVoter() {
+    const id = document.getElementById('delVoterId').value;
+    const res = await apiCall(`/admin/voters/${id}`, { method: 'DELETE' });
+    if (res && res.ok) { showToast('Voter removed.', 'success'); closeModal('delVoterModal'); loadVoters(); }
+    else showToast(res?.data?.message || 'Failed to remove voter.', 'error');
+  }
+
+  loadVoters();
+</script>
+</body>
+</html>

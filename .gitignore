@@ -1,0 +1,33 @@
+# Maven
+target/
+*.class
+
+# IDE
+.idea/
+*.iml
+.eclipse
+.project
+.classpath
+
+# Uploads (runtime)
+uploads/faces/*.jpg
+uploads/faces/*.png
+!uploads/faces/.gitkeep
+
+# Application secrets (override locally)
+# application-local.properties
+
+# Logs
+*.log
+logs/
+boot_log.txt
+maven_output*.txt
+spring_boot_output*.txt
+
+# Local configuration and environment files
+.env
+application-local.properties
+
+# OS
+.DS_Store
+Thumbs.db

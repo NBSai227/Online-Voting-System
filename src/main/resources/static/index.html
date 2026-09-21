@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>VoteSecure – Login</title>
+  <link rel="stylesheet" href="css/style.css"/>
+  <style>
+    .auth-page { min-height: 100vh; }
+    .auth-right { padding: 48px 52px; }
+    .tab-switcher {
+      display: flex; gap: 0;
+      background: var(--paper-2);
+      border-radius: var(--radius);
+      padding: 4px;
+      margin-bottom: 28px;
+    }
+    .tab-btn {
+      flex: 1; padding: 9px; border: none;
+      background: transparent; border-radius: 7px;
+      font-family: 'DM Sans', sans-serif;
+      font-size: 14px; font-weight: 500;
+      cursor: pointer; color: var(--ink-light);
+      transition: all 0.2s;
+    }
+    .tab-btn.active { background: #fff; color: var(--ink); box-shadow: var(--shadow-sm); }
+    .form-section { display: none; }
+    .form-section.active { display: block; }
+
+    /* ── Webcam styles ── */
+    .webcam-box {
+      border: 2px dashed var(--border);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      text-align: center;
+      background: var(--paper);
+      margin-bottom: 18px;
+    }
+    .webcam-box video, .webcam-box canvas {
+      width: 100%; max-height: 200px;
+      border-radius: var(--radius);
+      object-fit: cover;
+      background: #000;
+    }
+    .webcam-box canvas { display: none; }
+    .webcam-label {
+      font-size: 13px; color: var(--ink-light);
+      margin-bottom: 10px; font-weight: 500;
+    }
+    .webcam-actions { display: flex; gap: 8px; justify-content: center; margin-top: 10px; }
+    .photo-status {
+      font-size: 13px; margin-top: 8px;
+      padding: 6px 12px; border-radius: var(--radius);
+    }
+    .photo-status.taken { background: var(--success-light); color: var(--success); }
+    .photo-status.pending { background: var(--warning-light); color: var(--warning); }
+  </style>
+</head>
+<body>
+<div class="auth-page">
+  <!-- LEFT PANEL -->
+  <div class="auth-left">
+    <div class="brand">
+      <div class="logo">🗳️</div>
+      <span>VoteSecure</span>
+    </div>
+    <h1>Democracy<br/>starts with a<br/><span>secure vote.</span></h1>
+    <p>A modern, transparent, and tamper-proof online voting platform built for the digital age.</p>
+    <div class="auth-features">
+      <div class="auth-feature">
+        <div class="auth-feature-icon">🔐</div>
+        <span>End-to-end encrypted voting with JWT authentication</span>
+      </div>
+      <div class="auth-feature">
+        <div class="auth-feature-icon">📸</div>
+        <span>Face recognition verification before every vote</span>
+      </div>
+      <div class="auth-feature">
+        <div class="auth-feature-icon">✅</div>
+        <span>One vote per election — guaranteed by backend validation</span>
+      </div>
+      <div class="auth-feature">
+        <div class="auth-feature-icon">📊</div>
+        <span>Real-time results with live vote counts</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT PANEL -->
+  <div class="auth-right">
+    <div class="auth-form-header">
+      <h2>Welcome back</h2>
+      <p>Sign in to your account or create a new one</p>
+    </div>
+
+    <div id="alertBox"></div>
+
+    <div class="tab-switcher">
+      <button class="tab-btn active" onclick="switchTab('login', event)">Sign In</button>
+      <button class="tab-btn" onclick="switchTab('register', event)">Register</button>
+    </div>
+
+    <!-- LOGIN FORM -->
+    <div id="loginSection" class="form-section active">
+      <div class="form-group">
+        <label class="form-label">Email Address</label>
+        <input type="email" id="loginEmail" class="form-control" placeholder="you@example.com"/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Password</label>
+        <input type="password" id="loginPassword" class="form-control" placeholder="••••••••"/>
+      </div>
+      <button class="btn btn-primary btn-lg" style="width:100%" onclick="handleLogin()" id="loginBtn">
+        Sign In →
+      </button>
+      <div style="margin-top:16px; padding:12px; background:var(--paper-2); border-radius:var(--radius); font-size:13px; color:var(--ink-light);">
+        <strong>Demo Admin:</strong> admin@vote.com / Admin@123<br/>
+        <strong>Or:</strong> Register a new voter account
+      </div>
+    </div>
+
+    <!-- REGISTER FORM -->
+    <div id="registerSection" class="form-section">
+      <div class="form-group">
+        <label class="form-label">Full Name</label>
+        <input type="text" id="regName" class="form-control" placeholder="John Doe"/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Email Address</label>
+        <input type="email" id="regEmail" class="form-control" placeholder="you@example.com"/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Password <span style="color:var(--ink-light);font-size:12px;">(min 6 characters)</span></label>
+        <input type="password" id="regPassword" class="form-control" placeholder="••••••••"/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Confirm Password</label>
+        <input type="password" id="regConfirm" class="form-control" placeholder="••••••••"/>
+      </div>
+
+      <!-- WEBCAM FACE CAPTURE -->
+      <div class="webcam-box">
+        <div class="webcam-label">📸 Take a photo for face verification during voting</div>
+        <video id="regVideo" autoplay playsinline></video>
+        <canvas id="regCanvas"></canvas>
+        <div class="webcam-actions">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="startCamera()">📷 Start Camera</button>
+          <button type="button" class="btn btn-primary btn-sm" id="captureBtn" onclick="capturePhoto()" style="display:none">✅ Capture Photo</button>
+          <button type="button" class="btn btn-outline btn-sm" id="retakeBtn" onclick="retakePhoto()" style="display:none">🔄 Retake</button>
+        </div>
+        <div id="photoStatus" class="photo-status pending">⚠️ Photo required for voting verification</div>
+      </div>
+
+      <button class="btn btn-primary btn-lg" style="width:100%" onclick="handleRegister()" id="registerBtn">
+        Create Account →
+      </button>
+    </div>
+  </div>
+</div>
+
+<script src="js/app.js"></script>
+<script>
+  // Redirect if already logged in
+  if (Auth.isLoggedIn()) {
+    const user = Auth.getUser();
+    window.location.href = user.role === 'admin'
+      ? 'pages/admin-dashboard.html'
+      : 'pages/voter-dashboard.html';
+  }
+
+  // ── Webcam ────────────────────────────────────────────────────────────────
+  let stream = null;
+  let capturedBlob = null;
+
+  async function startCamera() {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+      const video = document.getElementById('regVideo');
+      video.srcObject = stream;
+      document.getElementById('captureBtn').style.display = 'inline-flex';
+      document.querySelector('.webcam-actions .btn-secondary').style.display = 'none';
+    } catch (err) {
+      showAlert('Camera access denied. Please allow camera or skip photo (you may not be able to vote).', 'error');
+    }
+  }
+
+  function capturePhoto() {
+    const video  = document.getElementById('regVideo');
+    const canvas = document.getElementById('regCanvas');
+    canvas.width  = video.videoWidth  || 640;
+    canvas.height = video.videoHeight || 480;
+    canvas.getContext('2d').drawImage(video, 0, 0);
+
+    canvas.toBlob(blob => {
+      capturedBlob = blob;
+      // Stop camera
+      if (stream) stream.getTracks().forEach(t => t.stop());
+      video.style.display  = 'none';
+      canvas.style.display = 'block';
+      document.getElementById('captureBtn').style.display = 'none';
+      document.getElementById('retakeBtn').style.display  = 'inline-flex';
+      const ps = document.getElementById('photoStatus');
+      ps.textContent  = '✅ Photo captured successfully!';
+      ps.className    = 'photo-status taken';
+    }, 'image/jpeg', 0.9);
+  }
+
+  function retakePhoto() {
+    capturedBlob = null;
+    const video  = document.getElementById('regVideo');
+    const canvas = document.getElementById('regCanvas');
+    canvas.style.display = 'none';
+    video.style.display  = 'block';
+    document.getElementById('retakeBtn').style.display  = 'none';
+    document.querySelector('.webcam-actions .btn-secondary').style.display = 'inline-flex';
+    document.getElementById('captureBtn').style.display = 'none';
+    const ps = document.getElementById('photoStatus');
+    ps.textContent = '⚠️ Photo required for voting verification';
+    ps.className   = 'photo-status pending';
+    startCamera();
+  }
+
+  // ── Tab switcher ──────────────────────────────────────────────────────────
+  function switchTab(tab, event) {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.form-section').forEach(s => s.classList.remove('active'));
+    document.getElementById(tab + 'Section').classList.add('active');
+    if (event && event.target) event.target.classList.add('active');
+    document.getElementById('alertBox').innerHTML = '';
+    document.querySelector('.auth-form-header h2').textContent =
+      tab === 'login' ? 'Welcome back' : 'Create account';
+    document.querySelector('.auth-form-header p').textContent =
+      tab === 'login'
+        ? 'Sign in to access the voting platform'
+        : 'Register as a voter to participate in elections';
+  }
+
+  function showAlert(msg, type = 'error') {
+    document.getElementById('alertBox').innerHTML =
+      `<div class="alert alert-${type}">${type === 'error' ? '❌' : '✅'} ${msg}</div>`;
+  }
+
+  // ── Login ─────────────────────────────────────────────────────────────────
+  async function handleLogin() {
+    const btn      = document.getElementById('loginBtn');
+    const email    = document.getElementById('loginEmail').value.trim();
+    const password = document.getElementById('loginPassword').value;
+    if (!email || !password) return showAlert('Please fill in all fields.');
+
+    btn.disabled = true; btn.textContent = 'Signing in…';
+    const res = await apiCall('/auth/login', { method: 'POST', body: { email, password } });
+    btn.disabled = false; btn.textContent = 'Sign In →';
+
+    if (res && res.ok) {
+      Auth.setSession(res.data.token, res.data.user);
+      showAlert('Login successful! Redirecting…', 'success');
+      setTimeout(() => {
+        window.location.href = res.data.user.role === 'admin'
+          ? 'pages/admin-dashboard.html'
+          : 'pages/voter-dashboard.html';
+      }, 800);
+    } else {
+      showAlert(res?.data?.message || 'Login failed.');
+    }
+  }
+
+  // ── Register ──────────────────────────────────────────────────────────────
+  async function handleRegister() {
+    const btn      = document.getElementById('registerBtn');
+    const name     = document.getElementById('regName').value.trim();
+    const email    = document.getElementById('regEmail').value.trim();
+    const password = document.getElementById('regPassword').value;
+    const confirm  = document.getElementById('regConfirm').value;
+
+    if (!name || !email || !password) return showAlert('Please fill in all fields.');
+    if (password !== confirm)          return showAlert('Passwords do not match.');
+    if (password.length < 6)           return showAlert('Password must be at least 6 characters.');
+    if (!capturedBlob)                 return showAlert('Please capture your face photo before registering.');
+
+    btn.disabled = true; btn.textContent = 'Creating account…';
+
+    // Step 1: register account
+    const res = await apiCall('/auth/register', { method: 'POST', body: { name, email, password } });
+    if (!res || !res.ok) {
+      btn.disabled = false; btn.textContent = 'Create Account →';
+      return showAlert(res?.data?.message || 'Registration failed.');
+    }
+
+    Auth.setSession(res.data.token, res.data.user);
+
+    // Step 2: upload face photo
+    try {
+      const formData = new FormData();
+      formData.append('photo', capturedBlob, 'face.jpg');
+      const token = Auth.getToken();
+      const photoRes = await fetch(`${API_BASE}/face/register-photo`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${token}` },
+        body: formData
+      });
+      if (!photoRes.ok) {
+        console.warn('Photo upload failed, continuing anyway.');
+      }
+    } catch (e) {
+      console.warn('Photo upload error:', e);
+    }
+
+    btn.disabled = false; btn.textContent = 'Create Account →';
+    showAlert('Account created! Redirecting…', 'success');
+    setTimeout(() => { window.location.href = 'pages/voter-dashboard.html'; }, 900);
+  }
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      const loginActive = document.getElementById('loginSection').classList.contains('active');
+      if (loginActive) handleLogin(); else handleRegister();
+    }
+  });
+</script>
+</body>
+</html>

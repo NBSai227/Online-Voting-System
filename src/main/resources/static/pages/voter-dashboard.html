@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Voter Dashboard – VoteSecure</title>
+  <link rel="stylesheet" href="../css/style.css"/>
+</head>
+<body>
+<nav class="navbar" id="navbar"></nav>
+<div class="page-wrapper">
+  <aside class="sidebar">
+    <div class="sidebar-section-title">Voter Panel</div>
+    <ul class="sidebar-nav">
+      <li><a href="voter-dashboard.html" class="active"><span class="nav-icon">🏠</span>My Dashboard</a></li>
+      <li><a href="vote.html"><span class="nav-icon">🗳️</span>Cast Vote</a></li>
+      <li><a href="results.html"><span class="nav-icon">📊</span>View Results</a></li>
+    </ul>
+  </aside>
+
+  <main class="main-content">
+    <div class="page-header">
+      <h1 id="welcomeMsg">Welcome back!</h1>
+      <p>Here's your voting activity overview</p>
+    </div>
+
+    <!-- My Vote Stats -->
+    <div class="stats-grid" id="voterStats" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">
+      <div class="stat-card"><div class="stat-icon blue">🗳️</div><div class="stat-info"><label>Active Elections</label><div class="stat-value" id="sv-active">—</div></div></div>
+      <div class="stat-card"><div class="stat-icon green">✅</div><div class="stat-info"><label>Votes Cast</label><div class="stat-value" id="sv-voted">—</div></div></div>
+      <div class="stat-card"><div class="stat-icon amber">⏳</div><div class="stat-info"><label>Pending Votes</label><div class="stat-value" id="sv-pending">—</div></div></div>
+    </div>
+
+    <!-- Active Elections -->
+    <div class="card">
+      <div class="card-header">
+        <h2>Active Elections</h2>
+        <a href="vote.html" class="btn btn-primary btn-sm">Cast Your Vote →</a>
+      </div>
+      <div id="activeElections"><div class="loader"><div class="spinner"></div></div></div>
+    </div>
+
+    <!-- Upcoming Elections -->
+    <div class="card" style="margin-top:20px;">
+      <div class="card-header"><h2>Upcoming Elections</h2></div>
+      <div id="upcomingElections"><div class="loader"><div class="spinner"></div></div></div>
+    </div>
+  </main>
+</div>
+
+<script src="../js/app.js"></script>
+<script>
+  if (!Auth.requireLogin('../index.html')) void 0;
+  renderNavbar();
+
+  const user = Auth.getUser();
+  if (user) document.getElementById('welcomeMsg').textContent = `Welcome back, ${user.name}!`;
+
+  async function loadVoterDashboard() {
+    const res = await apiCall('/elections');
+    if (!res || !res.ok) { showToast('Failed to load elections.', 'error'); return; }
+
+    const elections = res.data.elections;
+    const active = elections.filter(e => e.status === 'active');
+    const upcoming = elections.filter(e => e.status === 'upcoming');
+
+    // Check vote status for active elections
+    let votedCount = 0;
+    const voteStatuses = {};
+    for (const e of active) {
+      const vs = await apiCall(`/votes/status?election_id=${e.id}`);
+      if (vs && vs.ok) {
+        voteStatuses[e.id] = vs.data;
+        if (vs.data.has_voted) votedCount++;
+      }
+    }
+
+    document.getElementById('sv-active').textContent = active.length;
+    document.getElementById('sv-voted').textContent = votedCount;
+    document.getElementById('sv-pending').textContent = active.length - votedCount;
+
+    // Active elections
+    const activeEl = document.getElementById('activeElections');
+    if (!active.length) {
+      activeEl.innerHTML = `<div class="empty-state"><div class="empty-icon">🗳️</div><h3>No active elections</h3><p>There are currently no open elections. Check back soon!</p></div>`;
+    } else {
+      activeEl.innerHTML = `<div class="elections-grid">${active.map(e => {
+        const status = voteStatuses[e.id];
+        const hasVoted = status && status.has_voted;
+        return `
+          <div class="election-card">
+            <div class="election-card-header">
+              <div class="election-title">${e.title}</div>
+              ${statusBadge(e.status)}
+            </div>
+            <div class="election-meta">
+              <span>🕐 Closes: ${formatDate(e.end_time)}</span>
+              <span>👤 ${e.candidate_count} candidates</span>
+              <span>🗳️ ${e.vote_count} votes cast</span>
+            </div>
+            ${hasVoted ? `
+              <div class="alert alert-success" style="font-size:13px;">✅ You voted for <strong>${status.vote_info.candidate_name}</strong></div>
+              <div class="election-actions">
+                <a href="results.html?election_id=${e.id}" class="btn btn-outline btn-sm">View Results</a>
+              </div>
+            ` : `
+              <div class="election-actions">
+                <a href="vote.html?election_id=${e.id}" class="btn btn-primary btn-sm">Cast My Vote →</a>
+                <a href="results.html?election_id=${e.id}" class="btn btn-secondary btn-sm">Results</a>
+              </div>
+            `}
+          </div>`;
+      }).join('')}</div>`;
+    }
+
+    // Upcoming elections
+    const upcomingEl = document.getElementById('upcomingElections');
+    if (!upcoming.length) {
+      upcomingEl.innerHTML = `<div class="empty-state" style="padding:30px 20px;"><div class="empty-icon">📅</div><h3>No upcoming elections</h3></div>`;
+    } else {
+      upcomingEl.innerHTML = `<div class="elections-grid">${upcoming.map(e => `
+        <div class="election-card">
+          <div class="election-card-header">
+            <div class="election-title">${e.title}</div>
+            ${statusBadge(e.status)}
+          </div>
+          <div class="election-meta">
+            <span>🗓️ Opens: ${formatDate(e.start_time)}</span>
+            <span>🏁 Closes: ${formatDate(e.end_time)}</span>
+            <span>👤 ${e.candidate_count} candidates registered</span>
+          </div>
+        </div>`).join('')}</div>`;
+    }
+  }
+
+  loadVoterDashboard();
+</script>
+</body>
+</html>

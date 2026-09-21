@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Admin Dashboard – VoteSecure</title>
+  <link rel="stylesheet" href="../css/style.css"/>
+</head>
+<body>
+<nav class="navbar" id="navbar"></nav>
+
+<div class="page-wrapper">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="sidebar-section-title">Main</div>
+    <ul class="sidebar-nav">
+      <li><a href="admin-dashboard.html" class="active"><span class="nav-icon">📊</span>Dashboard</a></li>
+      <li><a href="admin-elections.html"><span class="nav-icon">🗳️</span>Elections</a></li>
+      <li><a href="admin-candidates.html"><span class="nav-icon">👤</span>Candidates</a></li>
+      <li><a href="admin-voters.html"><span class="nav-icon">👥</span>Voters</a></li>
+    </ul>
+    <div class="sidebar-section-title">Reports</div>
+    <ul class="sidebar-nav">
+      <li><a href="results.html"><span class="nav-icon">📈</span>Results</a></li>
+    </ul>
+  </aside>
+
+  <!-- Main -->
+  <main class="main-content">
+    <div class="page-header">
+      <h1>Admin Dashboard</h1>
+      <p>Overview of the voting system activity</p>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-grid" id="statsGrid">
+      <div class="stat-card"><div class="stat-icon blue">👥</div><div class="stat-info"><label>Total Voters</label><div class="stat-value" id="statVoters">—</div></div></div>
+      <div class="stat-card"><div class="stat-icon green">✅</div><div class="stat-info"><label>Votes Cast</label><div class="stat-value" id="statVotes">—</div></div></div>
+      <div class="stat-card"><div class="stat-icon amber">🗳️</div><div class="stat-info"><label>Active Elections</label><div class="stat-value" id="statActive">—</div></div></div>
+      <div class="stat-card"><div class="stat-icon blue">📋</div><div class="stat-info"><label>Total Elections</label><div class="stat-value" id="statElections">—</div></div></div>
+      <div class="stat-card"><div class="stat-icon green">👤</div><div class="stat-info"><label>Candidates</label><div class="stat-value" id="statCandidates">—</div></div></div>
+    </div>
+
+    <!-- Recent Activity -->
+    <div class="card">
+      <div class="card-header">
+        <h2>Recent Votes</h2>
+        <a href="results.html" class="btn btn-outline btn-sm">View Results →</a>
+      </div>
+      <div id="recentActivity">
+        <div class="loader"><div class="spinner"></div></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="../js/app.js"></script>
+<script>
+  if (!Auth.requireLogin('../index.html')) void 0;
+  if (!Auth.requireAdmin()) void 0;
+  renderNavbar();
+
+  async function loadDashboard() {
+    const res = await apiCall('/admin/dashboard');
+    if (!res || !res.ok) return showToast('Failed to load dashboard data.', 'error');
+
+    const { stats, recent_votes } = res.data;
+    document.getElementById('statVoters').textContent = stats.total_voters;
+    document.getElementById('statVotes').textContent = stats.total_votes;
+    document.getElementById('statActive').textContent = stats.active_elections;
+    document.getElementById('statElections').textContent = stats.total_elections;
+    document.getElementById('statCandidates').textContent = stats.total_candidates;
+
+    const el = document.getElementById('recentActivity');
+    if (!recent_votes.length) {
+      el.innerHTML = `<div class="empty-state"><div class="empty-icon">🗳️</div><h3>No votes yet</h3><p>Votes will appear here once voters start participating.</p></div>`;
+      return;
+    }
+
+    el.innerHTML = `
+      <div class="table-container">
+        <table>
+          <thead><tr><th>Voter</th><th>Election</th><th>Candidate</th><th>Voted At</th></tr></thead>
+          <tbody>
+            ${recent_votes.map(v => `
+              <tr>
+                <td><strong>${v.voter_name}</strong></td>
+                <td>${v.election_title}</td>
+                <td>${v.candidate_name}</td>
+                <td style="color:var(--ink-light);font-size:13px;">${formatDate(v.voted_at)}</td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
+  loadDashboard();
+</script>
+</body>
+</html>
